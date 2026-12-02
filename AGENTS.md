@@ -76,6 +76,7 @@ The mod version itself follows [Semantic Versioning](https://semver.org/); the `
 
 - Language: Java only.
 - Source sets: `src/main` holds only `fabric.mod.json` and the icon. All code and client resources live in `src/client`, and the client game tests live in `src/gametest`.
+- The icon follows noclip's: the same hair clip and runner pictogram, with the runner in mid-air above the ground at the end of a trail of hops. Each hop takes off again where the one before it landed, and older hops are fainter. Its source is `art/icon.svg`. `src/main/resources/assets/nojumpdelay/icon.png` is rendered from it at 512 x 512 pixels with a transparent background; render it again whenever the SVG changes.
 - Mixins: prefer the MixinExtras injectors bundled with Fabric Loader (for example `@ModifyExpressionValue` and `@WrapOperation`) over `@Redirect` and `@Overwrite`, to stay compatible with other mods and keep porting work small.
 
 ### Testing
