@@ -2,6 +2,8 @@
 
 A simple client-side Fabric mod for Minecraft: Java Edition that removes the player's jump cooldown.
 
+There's also a Forge version for Minecraft 1.8.9. You can find it [here](https://github.com/urntt/nojumpdelay-forge).
+
 In vanilla Minecraft, holding the jump key waits 10 ticks between jumps. This matters whenever a jump ends early, for example when you hit your head on a low ceiling. With this mod, you jump again as soon as you land. Only your own player is affected.
 
 ## Multiplayer warning
