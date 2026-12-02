@@ -5,20 +5,28 @@ import static com.urntt.nojumpdelay.gametest.GameTestSupport.check;
 import com.urntt.nojumpdelay.JumpDelayController;
 import com.urntt.nojumpdelay.Scene;
 import com.urntt.nojumpdelay.ServerAddresses;
+import com.urntt.nojumpdelay.compat.OneConfigBridge;
+import com.urntt.nojumpdelay.config.ConfigMode;
+import com.urntt.nojumpdelay.config.EditableSettings;
 import com.urntt.nojumpdelay.config.MultiplayerMode;
 import com.urntt.nojumpdelay.config.NoJumpDelayConfig;
+import com.urntt.nojumpdelay.config.NoJumpDelayValues;
+import com.urntt.nojumpdelay.config.SceneRules;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Checks the address matching, the configuration defaults, and the controller's rules without a world. Each check
- * uses its own configuration file, so the game's configuration is left alone. Restarting the game is not possible
- * in a game test, so this is also where "reset on game exit" is covered.
+ * Checks the address matching, the configuration, and the controller without a world. Each check uses its own
+ * configuration file, so the game's configuration is left alone. Restarting the game is not possible in a game test,
+ * so this is also where "reset on game exit" is covered. Most controllers here read the custom settings directly,
+ * whatever the configuration mode, because a new file is in OneConfig mode while OneConfig is installed.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class NoJumpDelayLogicGameTest implements FabricClientGameTest {
@@ -34,6 +42,8 @@ public final class NoJumpDelayLogicGameTest implements FabricClientGameTest {
 		checkUpgradeFromOlderConfig(directory);
 		checkMultiplayerRules(directory);
 		checkResetRules(directory);
+		checkModes(directory);
+		checkWithoutSceneRules();
 		GameTestSupport.LOGGER.info("Logic checks passed");
 	}
 
@@ -67,30 +77,49 @@ public final class NoJumpDelayLogicGameTest implements FabricClientGameTest {
 
 	private static void checkDefaults(final Path directory) {
 		NoJumpDelayConfig config = NoJumpDelayConfig.load(directory.resolve("defaults.json"));
-		check(config.isEnabled(), "the feature should be enabled by default");
-		check(config.singleplayerDefault(), "the singleplayer default should be on");
-		check(config.multiplayerDefault(), "the server default should be on");
-		check(!config.resetOnWorldExit(), "reset on world exit should be off by default");
-		check(!config.resetOnGameExit(), "reset on game exit should be off by default");
-		check(config.multiplayerMode() == MultiplayerMode.DISABLED, "multiplayer should be disabled by default");
-		check(config.servers().isEmpty(), "the server list should be empty by default");
+		check(!config.enabled(), "the feature should be off by default");
+		SceneRules rules = config.sceneRules();
+		check(!rules.singleplayerDefault(), "the singleplayer default should be off");
+		check(!rules.multiplayerDefault(), "the server default should be off");
+		check(!rules.resetOnWorldExit(), "reset on world exit should be off by default");
+		check(!rules.resetOnGameExit(), "reset on game exit should be off by default");
+		check(rules.multiplayerMode() == MultiplayerMode.DISABLED, "multiplayer should be disabled by default");
+		check(rules.servers().isEmpty(), "the server list should be empty by default");
+		check(NoJumpDelayValues.copyOf(config).equals(NoJumpDelayValues.DEFAULTS),
+				"a new configuration should hold the defaults, was " + NoJumpDelayValues.copyOf(config));
 		check(Files.exists(directory.resolve("defaults.json")), "a missing config file should be created");
 	}
 
+	/**
+	 * A 1.1.0 file stores every setting but no mode, and its defaults were on, so its values must be kept rather than
+	 * replaced with the new defaults.
+	 */
 	private static void checkUpgradeFromOlderConfig(final Path directory) {
 		Path path = directory.resolve("upgrade.json");
-		write(path, "{\"enabled\": false, \"multiplayerMode\": \"bogus\", \"servers\": [\" a.example.com \", \"\"]}");
+		write(path, "{\"enabled\": true, \"singleplayerDefault\": true, \"multiplayerDefault\": true, "
+				+ "\"multiplayerMode\": \"bogus\", \"servers\": [\" a.example.com \", \"\"]}");
 
 		NoJumpDelayConfig config = NoJumpDelayConfig.load(path);
-		check(!config.isEnabled(), "existing settings should be kept");
-		check(config.multiplayerMode() == MultiplayerMode.DISABLED, "an unknown mode should fall back to disabled");
-		check(config.servers().equals(List.of("a.example.com")), "entries should be trimmed and blanks dropped");
-		check(read(path).contains("\"resetOnWorldExit\""), "missing settings should be written to the file");
+		check(config.storedMode() == null, "a file without a mode should count as no choice");
+		check(config.enabled(), "existing settings should be kept");
+		SceneRules rules = config.sceneRules();
+		check(rules.singleplayerDefault() && rules.multiplayerDefault(), "existing defaults should be kept");
+		check(rules.multiplayerMode() == MultiplayerMode.DISABLED, "an unknown mode should fall back to disabled");
+		check(rules.servers().equals(List.of("a.example.com")), "entries should be trimmed and blanks dropped");
+		String saved = read(path);
+		check(saved.contains("\"resetOnWorldExit\"") && !saved.contains("\"mode\""),
+				"missing settings should be written to the file, but no mode");
+
+		write(path, "not json {");
+		NoJumpDelayConfig broken = NoJumpDelayConfig.load(path);
+		check(!broken.enabled(), "an unreadable file should fall back to the defaults");
+		check(read(path).equals("not json {"), "an unreadable file should be left untouched");
 	}
 
 	private static void checkMultiplayerRules(final Path directory) {
 		NoJumpDelayConfig config = NoJumpDelayConfig.load(directory.resolve("rules.json"));
-		JumpDelayController controller = new JumpDelayController(config);
+		config.setEnabled(true);
+		JumpDelayController controller = customController(config);
 
 		check(!controller.isActive(), "nothing should be active outside a world");
 		controller.onJoin(Scene.SINGLEPLAYER);
@@ -99,11 +128,13 @@ public final class NoJumpDelayLogicGameTest implements FabricClientGameTest {
 		controller.onJoin(SERVER_A);
 		check(!controller.isAllowed(), "the disabled mode should rule out every server");
 		check(controller.toggle() == JumpDelayController.ToggleResult.BLOCKED, "toggling should be blocked");
-		check(config.isEnabled(), "a blocked toggle should leave the state unchanged");
+		check(config.enabled(), "a blocked toggle should leave the state unchanged");
 
 		config.setServers(List.of("a.example.com"));
 		config.setMultiplayerMode(MultiplayerMode.WHITELIST);
 		check(controller.isActive(), "a whitelisted server should be allowed");
+		check(controller.toggle() == JumpDelayController.ToggleResult.DISABLED, "toggling should work when allowed");
+		check(controller.toggle() == JumpDelayController.ToggleResult.ENABLED, "toggling should work when allowed");
 		controller.onJoin(SERVER_B);
 		check(!controller.isAllowed(), "a server missing from the whitelist should be ruled out");
 		controller.onJoin(UNKNOWN_SERVER);
@@ -123,32 +154,125 @@ public final class NoJumpDelayLogicGameTest implements FabricClientGameTest {
 	private static void checkResetRules(final Path directory) {
 		NoJumpDelayConfig config = NoJumpDelayConfig.load(directory.resolve("reset.json"));
 		config.setResetOnGameExit(true);
+		config.setSingleplayerDefault(true);
 		config.setEnabled(false);
 
 		// A fresh controller stands for a game that has just started.
-		JumpDelayController controller = new JumpDelayController(config);
+		JumpDelayController controller = customController(config);
 		controller.onJoin(SERVER_A);
-		check(!config.isEnabled(), "a ruled-out server should not apply the game exit reset");
+		check(!config.enabled(), "a ruled-out server should not apply the game exit reset");
 		controller.onDisconnect();
 		controller.onJoin(Scene.SINGLEPLAYER);
-		check(config.isEnabled(), "the first allowed world after starting should restore the default");
+		check(config.enabled(), "the first allowed world after starting should restore the default");
 		controller.onDisconnect();
 		config.setEnabled(false);
 		controller.onJoin(Scene.SINGLEPLAYER);
-		check(!config.isEnabled(), "later worlds should keep the state without reset on world exit");
+		check(!config.enabled(), "later worlds should keep the state without reset on world exit");
 		controller.onDisconnect();
 
 		config.setResetOnWorldExit(true);
 		controller.onJoin(Scene.SINGLEPLAYER);
-		check(config.isEnabled(), "reset on world exit should restore the singleplayer default");
+		check(config.enabled(), "reset on world exit should restore the singleplayer default");
 		controller.onDisconnect();
 
 		config.setMultiplayerMode(MultiplayerMode.WHITELIST);
 		config.setServers(List.of("a.example.com"));
 		config.setMultiplayerDefault(false);
 		controller.onJoin(SERVER_A);
-		check(!config.isEnabled(), "an allowed server should restore the server default");
+		check(!config.enabled(), "an allowed server should restore the server default");
 		controller.onDisconnect();
+	}
+
+	/**
+	 * Checks the configuration modes: until the player chooses one, OneConfig mode while OneConfig is installed and
+	 * custom mode otherwise; OneConfig mode only while OneConfig is installed; and disabled mode keeping the feature
+	 * off and ignoring the toggle key and the reset rules.
+	 */
+	private static void checkModes(final Path directory) {
+		ConfigMode unchosen = OneConfigBridge.isAvailable() ? ConfigMode.ONECONFIG : ConfigMode.CUSTOM;
+		Path path = directory.resolve("modes.json");
+		NoJumpDelayConfig config = NoJumpDelayConfig.load(path);
+		check(config.storedMode() == null, "no mode should be chosen by default");
+		check(!read(path).contains("\"mode\""), "a mode that was not chosen should be left out of the file");
+		check(config.effectiveMode() == unchosen, "without a choice, the mode should be " + unchosen + ", was "
+				+ config.effectiveMode());
+
+		config.setMode(ConfigMode.CUSTOM);
+		check(read(path).contains("\"mode\": \"custom\""), "a chosen mode should be saved");
+		check(config.effectiveMode() == ConfigMode.CUSTOM, "a chosen custom mode should apply");
+
+		config.setMode(ConfigMode.ONECONFIG);
+		NoJumpDelayConfig reloaded = NoJumpDelayConfig.load(path);
+		check(reloaded.storedMode() == ConfigMode.ONECONFIG, "OneConfig mode should be saved");
+		check(reloaded.effectiveMode() == unchosen, "OneConfig mode should apply only while OneConfig is installed, "
+				+ "expected " + unchosen + ", was " + reloaded.effectiveMode());
+
+		config.setEnabled(true);
+		config.setSingleplayerDefault(false);
+		config.setResetOnWorldExit(true);
+		config.setMode(ConfigMode.DISABLED);
+		JumpDelayController controller = new JumpDelayController(config::effective, config::editable);
+		controller.onJoin(Scene.SINGLEPLAYER);
+		check(config.enabled(), "disabled mode should not apply the reset rules");
+		check(!controller.isActive(), "disabled mode should keep the feature off");
+		check(NoJumpDelayValues.copyOf(config.effective()).equals(NoJumpDelayValues.DISABLED),
+				"disabled mode should apply the disabled values");
+		check(config.editable().isEmpty(), "disabled mode should offer nothing to edit");
+		check(controller.toggle() == JumpDelayController.ToggleResult.UNAVAILABLE,
+				"toggling should be unavailable in disabled mode");
+		check(config.enabled(), "toggling in disabled mode should change nothing");
+
+		config.setMode(ConfigMode.CUSTOM);
+		check(controller.isActive(), "custom mode should apply the custom settings again");
+	}
+
+	/**
+	 * Settings without scene rules, as OneConfig's are, start with the feature off. Once it is on, every scene allows
+	 * it, and joining a world resets nothing.
+	 */
+	private static void checkWithoutSceneRules() {
+		check(NoJumpDelayValues.ONECONFIG_DEFAULTS.sceneRules() == null, "OneConfig's settings should have no scene rules");
+		SettingsWithoutSceneRules settings = new SettingsWithoutSceneRules();
+		check(!settings.enabled(), "OneConfig's toggle should be off by default");
+		JumpDelayController controller = new JumpDelayController(() -> settings, () -> Optional.of(settings));
+		controller.onJoin(SERVER_A);
+		check(controller.isAllowed() && !controller.isActive(),
+				"without scene rules, a server should be allowed while the feature stays off");
+		check(controller.toggle() == JumpDelayController.ToggleResult.ENABLED,
+				"the toggle should work on any server without scene rules");
+		controller.onDisconnect();
+
+		for (Scene scene : List.of(Scene.SINGLEPLAYER, SERVER_A, SERVER_B, UNKNOWN_SERVER)) {
+			controller.onJoin(scene);
+			check(controller.isActive(), "without scene rules, the feature should be active in " + scene);
+			check(settings.enabled(), "without scene rules, joining " + scene + " should reset nothing");
+			controller.onDisconnect();
+		}
+	}
+
+	/** A controller that reads the custom settings of {@code config}, whatever its mode. */
+	private static JumpDelayController customController(final NoJumpDelayConfig config) {
+		return new JumpDelayController(() -> config, () -> Optional.of(config));
+	}
+
+	/** Editable settings without scene rules, standing in for OneConfig's, which only exist while it is installed. */
+	private static final class SettingsWithoutSceneRules implements EditableSettings {
+		private boolean enabled = NoJumpDelayValues.ONECONFIG_DEFAULTS.enabled();
+
+		@Override
+		public boolean enabled() {
+			return this.enabled;
+		}
+
+		@Override
+		public void setEnabled(final boolean enabled) {
+			this.enabled = enabled;
+		}
+
+		@Override
+		public @Nullable SceneRules sceneRules() {
+			return null;
+		}
 	}
 
 	private static Path createTempDirectory() {

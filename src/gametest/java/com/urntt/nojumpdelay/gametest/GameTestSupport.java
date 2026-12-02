@@ -2,6 +2,7 @@ package com.urntt.nojumpdelay.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.urntt.nojumpdelay.NoJumpDelayClient;
+import com.urntt.nojumpdelay.compat.OneConfigBridge;
 import com.urntt.nojumpdelay.config.NoJumpDelayConfig;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -106,8 +107,14 @@ final class GameTestSupport {
 		context.runOnClient(client -> change.accept(NoJumpDelayClient.config()));
 	}
 
+	/** The main toggle of the mod's own settings, whatever the configuration mode. */
 	static boolean isEnabled(final ClientGameTestContext context) {
-		return context.computeOnClient(client -> NoJumpDelayClient.config().isEnabled());
+		return context.computeOnClient(client -> NoJumpDelayClient.config().enabled());
+	}
+
+	/** The main toggle OneConfig holds. Only call this while OneConfig is installed. */
+	static boolean isOneConfigEnabled(final ClientGameTestContext context) {
+		return context.computeOnClient(client -> OneConfigBridge.settings().orElseThrow().enabled());
 	}
 
 	static NoJumpDelayConfig loadSavedConfig() {

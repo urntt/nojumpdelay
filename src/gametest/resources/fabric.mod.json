@@ -7,6 +7,7 @@
 	"entrypoints": {
 		"fabric-client-gametest": [
 			"com.urntt.nojumpdelay.gametest.NoJumpDelayLogicGameTest",
+			"com.urntt.nojumpdelay.gametest.NoJumpDelayConfigScreenGameTest",
 			"com.urntt.nojumpdelay.gametest.NoJumpDelayClientGameTest",
 			"com.urntt.nojumpdelay.gametest.NoJumpDelayMultiplayerGameTest"
 		]

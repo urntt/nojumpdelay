@@ -3,6 +3,7 @@ package com.urntt.nojumpdelay;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.urntt.nojumpdelay.config.NoJumpDelayConfig;
 import com.urntt.nojumpdelay.config.NoJumpDelayConfigScreen;
+import com.urntt.nojumpdelay.config.SettingKeys;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -18,11 +19,12 @@ public final class NoJumpDelayClient implements ClientModInitializer {
 	public static final String TOGGLE_KEY_NAME = "key.nojumpdelay.toggle";
 	public static final String OPEN_SETTINGS_KEY_NAME = "key.nojumpdelay.open_settings";
 
-	/** Translation key of the feature's name, shared by the toggle message and the configuration screen. */
-	public static final String FEATURE_NAME_KEY = "options.nojumpdelay.enabled";
-	public static final Component FEATURE_NAME = Component.translatable(FEATURE_NAME_KEY);
+	/** The feature's name, shared by the toggle message and the configuration screen. */
+	public static final Component FEATURE_NAME = Component.translatable(SettingKeys.ENABLED);
 	/** Action bar message shown when the toggle key is pressed on a server the multiplayer rules rule out. */
 	public static final Component BLOCKED_MESSAGE = Component.translatable("message.nojumpdelay.blocked");
+	/** Action bar message shown when the toggle key is pressed while disabled mode is selected. */
+	public static final Component UNAVAILABLE_MESSAGE = Component.translatable("message.nojumpdelay.unavailable");
 
 	private static NoJumpDelayConfig config;
 	private static JumpDelayController controller;
@@ -30,7 +32,7 @@ public final class NoJumpDelayClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		config = NoJumpDelayConfig.load(NoJumpDelayConfig.defaultPath());
-		controller = new JumpDelayController(config);
+		controller = new JumpDelayController(config::effective, config::editable);
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "general"));
 		KeyMapping toggleKey = KeyMappingHelper.registerKeyMapping(
@@ -43,7 +45,7 @@ public final class NoJumpDelayClient implements ClientModInitializer {
 				toggle(client);
 			}
 			while (openSettingsKey.consumeClick()) {
-				client.gui.setScreen(new NoJumpDelayConfigScreen(client.gui.screen()));
+				NoJumpDelayConfigScreen.open(client);
 			}
 		});
 
@@ -60,17 +62,18 @@ public final class NoJumpDelayClient implements ClientModInitializer {
 		return controller;
 	}
 
+	/**
+	 * Flips the toggle state in the settings of the configuration mode and shows the outcome on the action bar.
+	 */
 	private static void toggle(final Minecraft client) {
-		JumpDelayController.ToggleResult result = controller.toggle();
-		if (client.player == null) {
-			return;
-		}
-
-		Component message = switch (result) {
+		Component message = switch (controller.toggle()) {
 			case ENABLED -> CommonComponents.optionStatus(FEATURE_NAME, true);
 			case DISABLED -> CommonComponents.optionStatus(FEATURE_NAME, false);
 			case BLOCKED -> BLOCKED_MESSAGE;
+			case UNAVAILABLE -> UNAVAILABLE_MESSAGE;
 		};
-		client.player.sendOverlayMessage(message);
+		if (client.player != null) {
+			client.player.sendOverlayMessage(message);
+		}
 	}
 }

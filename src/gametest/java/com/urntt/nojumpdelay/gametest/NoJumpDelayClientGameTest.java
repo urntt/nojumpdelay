@@ -6,29 +6,33 @@ import static com.urntt.nojumpdelay.gametest.GameTestSupport.checkCooldownRemove
 import static com.urntt.nojumpdelay.gametest.GameTestSupport.checkVanillaCooldown;
 import static com.urntt.nojumpdelay.gametest.GameTestSupport.configure;
 import static com.urntt.nojumpdelay.gametest.GameTestSupport.isEnabled;
+import static com.urntt.nojumpdelay.gametest.GameTestSupport.isOneConfigEnabled;
 import static com.urntt.nojumpdelay.gametest.GameTestSupport.loadSavedConfig;
 import static com.urntt.nojumpdelay.gametest.GameTestSupport.placeLowCeiling;
 import static com.urntt.nojumpdelay.gametest.GameTestSupport.unbindKey;
 
 import com.urntt.nojumpdelay.NoJumpDelayClient;
-import com.urntt.nojumpdelay.config.MultiplayerMode;
+import com.urntt.nojumpdelay.compat.OneConfigBridge;
+import com.urntt.nojumpdelay.config.ConfigMode;
 import com.urntt.nojumpdelay.config.NoJumpDelayConfigScreen;
-import com.urntt.nojumpdelay.config.ServerListScreen;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import com.urntt.nojumpdelay.config.NoJumpDelayValues;
+import com.urntt.nojumpdelay.config.SceneRules;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.KeyMapping;
 
 /**
- * Checks the feature, the toggle key, the reset on world exit, and the settings key in singleplayer worlds.
+ * Checks the feature, the toggle key in each configuration mode, the reset on world exit, and the settings key in
+ * singleplayer worlds. {@code NoJumpDelayConfigScreenGameTest} covers the settings screen itself.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class NoJumpDelayClientGameTest implements FabricClientGameTest {
 	@Override
 	public void runTest(final ClientGameTestContext context) {
 		configure(context, config -> {
+			// The reset rules only exist in custom mode.
+			config.setMode(ConfigMode.CUSTOM);
 			config.setEnabled(true);
 			config.setSingleplayerDefault(true);
 			config.setResetOnWorldExit(false);
@@ -46,7 +50,7 @@ public final class NoJumpDelayClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(toggleKey);
 			context.waitTick();
 			check(!isEnabled(context), "toggle key should disable the feature");
-			check(!loadSavedConfig().isEnabled(), "disabled state should be saved to the config file");
+			check(!loadSavedConfig().enabled(), "disabled state should be saved to the config file");
 			context.takeScreenshot("nojumpdelay-toggled-off");
 
 			checkVanillaCooldown(context, "in singleplayer with the mod disabled");
@@ -54,9 +58,13 @@ public final class NoJumpDelayClientGameTest implements FabricClientGameTest {
 			context.getInput().pressKey(toggleKey);
 			context.waitTick();
 			check(isEnabled(context), "toggle key should enable the feature again");
-			check(loadSavedConfig().isEnabled(), "enabled state should be saved to the config file");
+			check(loadSavedConfig().enabled(), "enabled state should be saved to the config file");
 
-			checkSettingsScreens(context, openSettingsKey);
+			checkKeysInOtherModes(context, toggleKey);
+
+			context.getInput().pressKey(openSettingsKey);
+			context.waitForScreen(NoJumpDelayConfigScreen.class);
+			context.setScreen(() -> null);
 
 			// Leave this world disabled to check the reset on world exit below.
 			configure(context, config -> config.setResetOnWorldExit(true));
@@ -80,55 +88,45 @@ public final class NoJumpDelayClientGameTest implements FabricClientGameTest {
 			check(!isEnabled(context), "without reset on world exit the state should carry over");
 		}
 
-		configure(context, config -> config.setEnabled(true));
+		configure(context, config -> {
+			config.setEnabled(NoJumpDelayValues.DEFAULTS.enabled());
+			config.setSingleplayerDefault(SceneRules.DEFAULTS.singleplayerDefault());
+		});
 		unbindKey(context, toggleKey);
 		unbindKey(context, openSettingsKey);
 	}
 
 	/**
-	 * Opens the settings with the key binding, then takes screenshots of both settings screens in English and in
-	 * Simplified Chinese.
+	 * In disabled mode the toggle key changes nothing, says so, and the jump cooldown stays. In OneConfig mode, when
+	 * OneConfig is installed, the toggle key changes OneConfig's setting and leaves the custom one alone, and
+	 * OneConfig's setting decides whether the cooldown is removed. Expects the custom setting to be on.
 	 */
-	private static void checkSettingsScreens(final ClientGameTestContext context, final KeyMapping openSettingsKey) {
-		context.getInput().pressKey(openSettingsKey);
-		context.waitForScreen(NoJumpDelayConfigScreen.class);
-		context.setScreen(() -> null);
-
-		configure(context, config -> {
-			config.setMultiplayerMode(MultiplayerMode.WHITELIST);
-			config.setServers(List.of("mc.example.com", "192.168.1.5"));
-		});
-		// Keep the cursor away from the widgets so no tooltip covers them.
-		context.getInput().setCursorPos(0, 0);
-		takeSettingsScreenshots(context, "en_us");
-		switchLanguage(context, "zh_cn");
-		takeSettingsScreenshots(context, "zh_cn");
-		switchLanguage(context, "en_us");
-
-		configure(context, config -> {
-			config.setMultiplayerMode(MultiplayerMode.DISABLED);
-			config.setServers(List.of());
-		});
-	}
-
-	private static void takeSettingsScreenshots(final ClientGameTestContext context, final String language) {
-		context.setScreen(() -> new NoJumpDelayConfigScreen(null));
-		context.takeScreenshot("nojumpdelay-config-screen-" + language);
-		context.getInput().scroll(-20);
+	private static void checkKeysInOtherModes(final ClientGameTestContext context, final KeyMapping toggleKey) {
+		configure(context, config -> config.setMode(ConfigMode.DISABLED));
+		context.getInput().pressKey(toggleKey);
 		context.waitTick();
-		context.takeScreenshot("nojumpdelay-config-screen-bottom-" + language);
+		check(isEnabled(context), "the toggle key should change nothing in disabled mode");
+		context.takeScreenshot("nojumpdelay-toggle-unavailable");
+		checkVanillaCooldown(context, "in singleplayer in disabled mode");
+		configure(context, config -> config.setMode(ConfigMode.CUSTOM));
 
-		context.setScreen(() -> new ServerListScreen(new NoJumpDelayConfigScreen(null), NoJumpDelayClient.config()));
-		context.takeScreenshot("nojumpdelay-server-list-" + language);
-		context.setScreen(() -> null);
-	}
-
-	private static void switchLanguage(final ClientGameTestContext context, final String language) {
-		CompletableFuture<Void> reload = context.computeOnClient(client -> {
-			client.getLanguageManager().setSelected(language);
-			client.options.languageCode = language;
-			return client.reloadResourcePacks();
-		});
-		context.waitFor(client -> reload.isDone() && client.gui.overlay() == null);
+		if (!OneConfigBridge.isAvailable()) {
+			GameTestSupport.LOGGER.info("OneConfig is not installed, so the toggle key in OneConfig mode is not checked");
+			return;
+		}
+		configure(context, config -> config.setMode(ConfigMode.ONECONFIG));
+		boolean before = isOneConfigEnabled(context);
+		check(!before, "OneConfig's toggle should be off by default");
+		checkVanillaCooldown(context, "in singleplayer in OneConfig mode with OneConfig's toggle off");
+		context.getInput().pressKey(toggleKey);
+		context.waitTick();
+		check(isOneConfigEnabled(context), "in OneConfig mode the toggle key should change OneConfig's setting");
+		check(isEnabled(context), "in OneConfig mode the toggle key should leave the custom setting alone");
+		context.takeScreenshot("nojumpdelay-toggled-in-oneconfig");
+		checkCooldownRemoved(context, "in singleplayer in OneConfig mode with OneConfig's toggle on");
+		context.getInput().pressKey(toggleKey);
+		context.waitTick();
+		check(!isOneConfigEnabled(context), "in OneConfig mode the toggle key should turn OneConfig's setting off again");
+		configure(context, config -> config.setMode(ConfigMode.CUSTOM));
 	}
 }
