@@ -119,7 +119,7 @@ public final class NoJumpDelayConfigScreenGameTest implements FabricClientGameTe
 				case ONECONFIG -> {
 					check(applied.equals(NoJumpDelayValues.ONECONFIG_DEFAULTS),
 							"OneConfig mode should apply OneConfig's settings, which have no scene rules, was " + applied);
-					checkOneConfigPage(context);
+					checkOpenInOneConfig(context);
 				}
 				case CUSTOM -> check(applied.enabled() != oneConfigDefault,
 						"custom mode should apply the custom settings, was " + applied);
@@ -129,12 +129,17 @@ public final class NoJumpDelayConfigScreenGameTest implements FabricClientGameTe
 		context.runOnClient(client -> config.setEnabled(customDefault));
 	}
 
-	/** In OneConfig mode, the screen links to the mod's OneConfig page. */
-	private static void checkOneConfigPage(final ClientGameTestContext context) {
+	/**
+	 * In OneConfig mode, the screen links to OneConfig's mod list, where the mod's card holds the toggle.
+	 * {@code NoJumpDelayClientGameTest} checks that the card there follows the toggle.
+	 */
+	private static void checkOpenInOneConfig(final ClientGameTestContext context) {
 		clickWidget(context, widget -> widget instanceof Button && hasKey(widget, SettingKeys.OPEN_ONECONFIG));
 		context.waitFor(client -> client.gui.screen() != null && !(client.gui.screen() instanceof NoJumpDelayConfigScreen));
 		context.waitTicks(20);
-		context.takeScreenshot("nojumpdelay-oneconfig-page");
+		context.getInput().setCursorPos(0, 0);
+		context.waitTicks(2);
+		context.takeScreenshot("nojumpdelay-oneconfig-mod-list");
 		String screen = context.computeOnClient(client -> client.gui.screen().getClass().getName());
 		LOGGER.info("Open in OneConfig shows {}", screen);
 		context.setScreen(() -> new NoJumpDelayConfigScreen(null));

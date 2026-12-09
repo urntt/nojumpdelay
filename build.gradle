@@ -69,7 +69,7 @@ dependencies {
 
 	// OneConfig is optional: compile against the parts of its API that the integration uses.
 	// Its many transitive dependencies are only needed at runtime, where OneConfig provides them.
-	["config", "config-impl", "poly-compose", "ui"].each { module ->
+	["config", "config-impl", "ui"].each { module ->
 		clientCompileOnly("org.polyfrost.oneconfig:${module}:${project.oneconfig_version}") {
 			transitive = false
 		}
