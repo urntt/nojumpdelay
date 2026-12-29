@@ -8,6 +8,10 @@ A simple client-side Fabric mod for Minecraft: Java Edition that removes the pla
 
 In vanilla Minecraft, holding the jump key waits 10 ticks between jumps. This matters whenever a jump ends early, for example when you hit your head on a low ceiling. With this mod, you jump again as soon as you land. Only your own player is affected.
 
+| No Jump Delay: OFF | No Jump Delay: ON |
+| --- | --- |
+| ![With No Jump Delay off, the player pauses on the ground between jumps under a low ceiling](docs/images/nojumpdelay_off.gif) | ![With No Jump Delay on, the player jumps again right after each landing under a low ceiling](docs/images/nojumpdelay_on.gif) |
+
 There's also a Forge version of this mod for Minecraft: Java Edition 1.8.9. You can find it [in this repository](https://github.com/urntt/nojumpdelay-forge).
 
 ## Multiplayer warning
@@ -116,6 +120,10 @@ The multiplayer tests start a local dedicated server, so the test setup in `buil
 一个移除玩家跳跃冷却的客户端模组。
 
 在原版 Minecraft 中，持续按住跳跃键跳跃时会在跳跃间等待 10 个游戏刻（即 0.5 秒）。如果你在头顶方块的情况下跳跃，每个跳跃都结束得很早，这时跳跃间隔时间就十分明显。装上这个模组并配置好后，玩家一旦落地就会重新跳起（只对自己有效）。
+
+| 无跳跃冷却：关 | 无跳跃冷却：开 |
+| --- | --- |
+| ![关闭无跳跃冷却时，玩家在低矮的顶部方块下每次跳跃之间都会停顿](docs/images/nojumpdelay_off.gif) | ![开启无跳跃冷却时，玩家在低矮的顶部方块下一落地就会重新跳起](docs/images/nojumpdelay_on.gif) |
 
 [这个仓库](https://github.com/urntt/nojumpdelay-forge)也有一个适用于 Minecraft: Java Edition 1.8.9 的 Forge 版本。
 
