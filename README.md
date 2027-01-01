@@ -12,7 +12,7 @@ In vanilla Minecraft, holding the jump key waits 10 ticks between jumps. This ma
 | --- | --- |
 | ![With No Jump Delay off, the player pauses on the ground between jumps under a low ceiling](docs/images/nojumpdelay_off.gif) | ![With No Jump Delay on, the player jumps again right after each landing under a low ceiling](docs/images/nojumpdelay_on.gif) |
 
-There's also a Forge version of this mod for Minecraft: Java Edition 1.8.9. You can find it [in this repository](https://github.com/urntt/nojumpdelay-forge).
+There's also a [Forge version of this mod](https://github.com/urntt/nojumpdelay-forge) for Minecraft: Java Edition 1.8.9.
 
 ## Multiplayer warning
 
@@ -125,7 +125,7 @@ The multiplayer tests start a local dedicated server, so the test setup in `buil
 | --- | --- |
 | ![关闭无跳跃冷却时，玩家在低矮的顶部方块下每次跳跃之间都会停顿](docs/images/nojumpdelay_off.gif) | ![开启无跳跃冷却时，玩家在低矮的顶部方块下一落地就会重新跳起](docs/images/nojumpdelay_on.gif) |
 
-[这个仓库](https://github.com/urntt/nojumpdelay-forge)也有一个适用于 Minecraft: Java Edition 1.8.9 的 Forge 版本。
+该模组也有适用于 Minecraft: Java Edition 1.8.9 的 [Forge 版本](https://github.com/urntt/nojumpdelay-forge)。
 
 ## 多人游戏警告
 
